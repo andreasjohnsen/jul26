@@ -29,10 +29,17 @@ web_server:
   port: 80
   version: 3
 
-# SPI-buss for DotStar-stripen
+# SPI-busser for DotStar-stripene
 spi:
-  clk_pin: GPIO7        # D8
-  mosi_pin: GPIO9       # D10
+  # Buss 1: LED-stripe 1
+  - id: spi_bus1
+    clk_pin: GPIO7        # D8
+    mosi_pin: GPIO9       # D10
+
+  # Buss 2: LED-stripe 2
+  - id: spi_bus2
+    clk_pin: GPIO3        # D2
+    mosi_pin: GPIO4       # D3
   
 output:
   # LED 1: digital utgang (av/på)
@@ -52,6 +59,24 @@ output:
     write_action:
       - lambda: |-
           auto call = id(stripe_raw).make_call();
+          if (state > 0.0f) {
+            call.set_state(true);
+            call.set_color_mode(ColorMode::RGB);
+            call.set_rgb(1.0f, 1.0f, 1.0f);
+            call.set_brightness(state);
+          } else {
+            call.set_state(false);
+          }
+          call.set_transition_length(0);
+          call.perform();
+
+  # Tilsvarende utgang for LED-stripe 2
+  - platform: template
+    id: stripe2_output
+    type: float
+    write_action:
+      - lambda: |-
+          auto call = id(stripe2_raw).make_call();
           if (state > 0.0f) {
             call.set_state(true);
             call.set_color_mode(ColorMode::RGB);
@@ -88,6 +113,32 @@ light:
 
   - platform: spi_led_strip
     id: stripe_raw
+    spi_id: spi_bus1
+    num_leds: 3
+    data_rate: 1MHz
+    internal: true
+    gamma_correct: 1.0
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF
+    effects:
+      - addressable_scan:
+          name: "Scan"
+          move_interval: 70ms
+          scan_width: 1
+
+  # LED-stripe 2: lysstyrke-slider i web-grensesnittet
+  - platform: monochromatic
+    name: "LED-stripe 2"
+    id: stripe2
+    output: stripe2_output
+    gamma_correct: 2.8
+    default_transition_length: 0.5s
+    restore_mode: ALWAYS_OFF
+
+  # Selve DotStar-stripe 2, skjult fra web-grensesnittet
+  - platform: spi_led_strip
+    id: stripe2_raw
+    spi_id: spi_bus2
     num_leds: 3
     data_rate: 1MHz
     internal: true
@@ -118,4 +169,20 @@ button:
       - light.turn_on:
           id: stripe_raw
           effect: "Scan"
-          
+
+  - platform: template
+    name: "Start 2"
+    on_press:
+      # Slå på stripe 2 med full lysstyrke hvis den er av
+      - if:
+          condition:
+            light.is_off: stripe2
+          then:
+            - light.turn_on:
+                id: stripe2
+                brightness: 100%
+                transition_length: 0s
+      # Start scan-effekten på stripe 2
+      - light.turn_on:
+          id: stripe2_raw
+          effect: "Scan"
