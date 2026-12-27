@@ -70,13 +70,47 @@ output:
           call.set_transition_length(0);
           call.perform();
 
-  # Tilsvarende utgang for LED-stripe 2
+  # Utganger for de tre partisjonene på LED-stripe 2
   - platform: template
-    id: stripe2_output
+    id: vertikal1_output
     type: float
     write_action:
       - lambda: |-
-          auto call = id(stripe2_raw).make_call();
+          auto call = id(vertikal1_raw).make_call();
+          if (state > 0.0f) {
+            call.set_state(true);
+            call.set_color_mode(ColorMode::RGB);
+            call.set_rgb(1.0f, 1.0f, 1.0f);
+            call.set_brightness(state);
+          } else {
+            call.set_state(false);
+          }
+          call.set_transition_length(0);
+          call.perform();
+
+  - platform: template
+    id: horisontal_output
+    type: float
+    write_action:
+      - lambda: |-
+          auto call = id(horisontal_raw).make_call();
+          if (state > 0.0f) {
+            call.set_state(true);
+            call.set_color_mode(ColorMode::RGB);
+            call.set_rgb(1.0f, 1.0f, 1.0f);
+            call.set_brightness(state);
+          } else {
+            call.set_state(false);
+          }
+          call.set_transition_length(0);
+          call.perform();
+
+  - platform: template
+    id: vertikal2_output
+    type: float
+    write_action:
+      - lambda: |-
+          auto call = id(vertikal2_raw).make_call();
           if (state > 0.0f) {
             call.set_state(true);
             call.set_color_mode(ColorMode::RGB);
@@ -126,25 +160,89 @@ light:
           move_interval: 70ms
           scan_width: 1
 
-  # LED-stripe 2: lysstyrke-slider i web-grensesnittet
-  - platform: monochromatic
-    name: "LED-stripe 2"
-    id: stripe2
-    output: stripe2_output
-    gamma_correct: 2.8
-    default_transition_length: 0.5s
-    restore_mode: ALWAYS_OFF
-
-  # Selve DotStar-stripe 2, skjult fra web-grensesnittet
+  # LED-stripe 2: 23 LED-er (9 + 5 + 9), delt i tre partisjoner.
+  # Selve stripen er skjult fra web-grensesnittet.
   - platform: spi_led_strip
     id: stripe2_raw
     spi_id: spi_bus2
-    num_leds: 3
+    num_leds: 23
     data_rate: 1MHz
     internal: true
     gamma_correct: 1.0
     default_transition_length: 0s
     restore_mode: ALWAYS_OFF
+
+  # Lysstyrke-slidere i web-grensesnittet, én per partisjon
+  - platform: monochromatic
+    name: "vertikal 1"
+    id: vertikal1
+    output: vertikal1_output
+    gamma_correct: 2.8
+    default_transition_length: 0.5s
+    restore_mode: ALWAYS_OFF
+
+  - platform: monochromatic
+    name: "horisontal"
+    id: horisontal
+    output: horisontal_output
+    gamma_correct: 2.8
+    default_transition_length: 0.5s
+    restore_mode: ALWAYS_OFF
+
+  - platform: monochromatic
+    name: "vertikal 2"
+    id: vertikal2
+    output: vertikal2_output
+    gamma_correct: 2.8
+    default_transition_length: 0.5s
+    restore_mode: ALWAYS_OFF
+
+  # Partisjonene (skjult), med scan-effekt hver for seg
+  # vertikal 1: LED 1–9
+  - platform: partition
+    id: vertikal1_raw
+    internal: true
+    gamma_correct: 1.0
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF
+    segments:
+      - id: stripe2_raw
+        from: 0
+        to: 8
+    effects:
+      - addressable_scan:
+          name: "Scan"
+          move_interval: 70ms
+          scan_width: 1
+
+  # horisontal: LED 10–14
+  - platform: partition
+    id: horisontal_raw
+    internal: true
+    gamma_correct: 1.0
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF
+    segments:
+      - id: stripe2_raw
+        from: 9
+        to: 13
+    effects:
+      - addressable_scan:
+          name: "Scan"
+          move_interval: 70ms
+          scan_width: 1
+
+  # vertikal 2: LED 15–23
+  - platform: partition
+    id: vertikal2_raw
+    internal: true
+    gamma_correct: 1.0
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF
+    segments:
+      - id: stripe2_raw
+        from: 14
+        to: 22
     effects:
       - addressable_scan:
           name: "Scan"
@@ -173,16 +271,39 @@ button:
   - platform: template
     name: "Start 2"
     on_press:
-      # Slå på stripe 2 med full lysstyrke hvis den er av
+      # vertikal1: slå på med full lysstyrke hvis av, og start scan
       - if:
           condition:
-            light.is_off: stripe2
+            light.is_off: vertikal1
           then:
             - light.turn_on:
-                id: stripe2
+                id: vertikal1
                 brightness: 100%
                 transition_length: 0s
-      # Start scan-effekten på stripe 2
       - light.turn_on:
-          id: stripe2_raw
+          id: vertikal1_raw
+          effect: "Scan"
+      # horisontal: slå på med full lysstyrke hvis av, og start scan
+      - if:
+          condition:
+            light.is_off: horisontal
+          then:
+            - light.turn_on:
+                id: horisontal
+                brightness: 100%
+                transition_length: 0s
+      - light.turn_on:
+          id: horisontal_raw
+          effect: "Scan"
+      # vertikal2: slå på med full lysstyrke hvis av, og start scan
+      - if:
+          condition:
+            light.is_off: vertikal2
+          then:
+            - light.turn_on:
+                id: vertikal2
+                brightness: 100%
+                transition_length: 0s
+      - light.turn_on:
+          id: vertikal2_raw
           effect: "Scan"
