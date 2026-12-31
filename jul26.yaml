@@ -270,54 +270,6 @@ button:
           id: vertikal2_raw
           effect: "Scan"
 
-  # Start scan kun på partisjonen vertikal 1
-  - platform: template
-    name: "Start vertikal 1"
-    on_press:
-      - if:
-          condition:
-            light.is_off: vertikal1
-          then:
-            - light.turn_on:
-                id: vertikal1
-                brightness: 100%
-                transition_length: 0s
-      - light.turn_on:
-          id: vertikal1_raw
-          effect: "Scan"
-
-  # Start scan kun på partisjonen horisontal
-  - platform: template
-    name: "Start horisontal"
-    on_press:
-      - if:
-          condition:
-            light.is_off: horisontal
-          then:
-            - light.turn_on:
-                id: horisontal
-                brightness: 100%
-                transition_length: 0s
-      - light.turn_on:
-          id: horisontal_raw
-          effect: "Scan"
-
-  # Start scan kun på partisjonen vertikal 2
-  - platform: template
-    name: "Start vertikal 2"
-    on_press:
-      - if:
-          condition:
-            light.is_off: vertikal2
-          then:
-            - light.turn_on:
-                id: vertikal2
-                brightness: 100%
-                transition_length: 0s
-      - light.turn_on:
-          id: vertikal2_raw
-          effect: "Scan"
-
   - platform: template
     name: "Start 2"
     on_press:
@@ -334,3 +286,61 @@ button:
       - light.turn_on:
           id: stripe2_raw
           effect: "Scan"
+
+# Av/på-brytere for scan på hver partisjon av LED-stripe 1.
+# På: slår på partisjonen (full lysstyrke hvis den var av) og starter scan.
+# Av: slår av partisjonen, som også stopper scan.
+switch:
+  - platform: template
+    name: "Start vertikal 1"
+    lambda: return id(vertikal1_raw).get_effect_name() == "Scan";
+    turn_on_action:
+      - if:
+          condition:
+            light.is_off: vertikal1
+          then:
+            - light.turn_on:
+                id: vertikal1
+                brightness: 100%
+                transition_length: 0s
+      - light.turn_on:
+          id: vertikal1_raw
+          effect: "Scan"
+    turn_off_action:
+      - light.turn_off: vertikal1
+
+  - platform: template
+    name: "Start horisontal"
+    lambda: return id(horisontal_raw).get_effect_name() == "Scan";
+    turn_on_action:
+      - if:
+          condition:
+            light.is_off: horisontal
+          then:
+            - light.turn_on:
+                id: horisontal
+                brightness: 100%
+                transition_length: 0s
+      - light.turn_on:
+          id: horisontal_raw
+          effect: "Scan"
+    turn_off_action:
+      - light.turn_off: horisontal
+
+  - platform: template
+    name: "Start vertikal 2"
+    lambda: return id(vertikal2_raw).get_effect_name() == "Scan";
+    turn_on_action:
+      - if:
+          condition:
+            light.is_off: vertikal2
+          then:
+            - light.turn_on:
+                id: vertikal2
+                brightness: 100%
+                transition_length: 0s
+      - light.turn_on:
+          id: vertikal2_raw
+          effect: "Scan"
+    turn_off_action:
+      - light.turn_off: vertikal2
