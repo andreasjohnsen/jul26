@@ -226,6 +226,15 @@ light:
           name: "Scan"
           move_interval: 70ms
           scan_width: 1
+      # Viser bare LED-ene som er slått på med bryterne
+      # "LED-stripe 2 LED 1/2/3". Lysstyrken følger "LED-stripe 2".
+      - addressable_lambda:
+          name: "Enkelt-LED"
+          update_interval: 50ms
+          lambda: |-
+            it[0] = id(stripe2_led1).state ? current_color : Color(0, 0, 0);
+            it[1] = id(stripe2_led2).state ? current_color : Color(0, 0, 0);
+            it[2] = id(stripe2_led3).state ? current_color : Color(0, 0, 0);
 
 
 button:
@@ -344,3 +353,59 @@ switch:
           effect: "Scan"
     turn_off_action:
       - light.turn_off: vertikal2
+
+  # Av/på-brytere for hver av de tre LED-ene på LED-stripe 2
+  - platform: template
+    name: "LED-stripe 2 LED 1"
+    id: stripe2_led1
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    on_turn_on:
+      - script.execute: stripe2_oppdater
+    on_turn_off:
+      - script.execute: stripe2_oppdater
+
+  - platform: template
+    name: "LED-stripe 2 LED 2"
+    id: stripe2_led2
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    on_turn_on:
+      - script.execute: stripe2_oppdater
+    on_turn_off:
+      - script.execute: stripe2_oppdater
+
+  - platform: template
+    name: "LED-stripe 2 LED 3"
+    id: stripe2_led3
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    on_turn_on:
+      - script.execute: stripe2_oppdater
+    on_turn_off:
+      - script.execute: stripe2_oppdater
+
+# Oppdaterer LED-stripe 2 når en av LED-bryterne endres:
+# Er minst én LED på, slås stripen på (full lysstyrke hvis den var av)
+# og viser bare de valgte LED-ene. Er alle av, slås stripen av.
+script:
+  - id: stripe2_oppdater
+    mode: queued
+    then:
+      - if:
+          condition:
+            lambda: return id(stripe2_led1).state || id(stripe2_led2).state || id(stripe2_led3).state;
+          then:
+            - if:
+                condition:
+                  light.is_off: stripe2
+                then:
+                  - light.turn_on:
+                      id: stripe2
+                      brightness: 100%
+                      transition_length: 0s
+            - light.turn_on:
+                id: stripe2_raw
+                effect: "Enkelt-LED"
+          else:
+            - light.turn_off: stripe2
