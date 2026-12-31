@@ -42,23 +42,47 @@ spi:
     mosi_pin: GPIO4       # D3
   
 output:
-  # LED 1: digital utgang (av/på)
-  - platform: gpio
-    id: led1_out
-    pin: GPIO1          # D0
-
-  # LED 2: PWM-utgang (dimbar)
-  - platform: ledc
-    id: led2_pwm
-    pin: GPIO2          # D1
-    frequency: 1000Hz
-
+  # Utganger for de tre partisjonene på LED-stripe 1
   - platform: template
-    id: stripe_output
+    id: vertikal1_output
     type: float
     write_action:
       - lambda: |-
-          auto call = id(stripe_raw).make_call();
+          auto call = id(vertikal1_raw).make_call();
+          if (state > 0.0f) {
+            call.set_state(true);
+            call.set_color_mode(ColorMode::RGB);
+            call.set_rgb(1.0f, 1.0f, 1.0f);
+            call.set_brightness(state);
+          } else {
+            call.set_state(false);
+          }
+          call.set_transition_length(0);
+          call.perform();
+
+  - platform: template
+    id: horisontal_output
+    type: float
+    write_action:
+      - lambda: |-
+          auto call = id(horisontal_raw).make_call();
+          if (state > 0.0f) {
+            call.set_state(true);
+            call.set_color_mode(ColorMode::RGB);
+            call.set_rgb(1.0f, 1.0f, 1.0f);
+            call.set_brightness(state);
+          } else {
+            call.set_state(false);
+          }
+          call.set_transition_length(0);
+          call.perform();
+
+  - platform: template
+    id: vertikal2_output
+    type: float
+    write_action:
+      - lambda: |-
+          auto call = id(vertikal2_raw).make_call();
           if (state > 0.0f) {
             call.set_state(true);
             call.set_color_mode(ColorMode::RGB);
@@ -89,37 +113,89 @@ output:
           call.perform();
 
 light:
-  - platform: binary
-    name: "LED 1"
-    id: led1
-    output: led1_out
-    restore_mode: ALWAYS_OFF
-
-  - platform: monochromatic
-    name: "LED 2 (dimbar)"
-    id: led2
-    output: led2_pwm
-    gamma_correct: 2.8
-    default_transition_length: 0.5s
-    restore_mode: ALWAYS_OFF
-
-  - platform: monochromatic
-    name: "LED-stripe"
-    id: stripe
-    output: stripe_output
-    gamma_correct: 2.8
-    default_transition_length: 0.5s
-    restore_mode: ALWAYS_OFF
-
+  # LED-stripe 1: 23 LED-er (9 + 5 + 9), delt i tre partisjoner.
+  # Selve stripen er skjult fra web-grensesnittet.
   - platform: spi_led_strip
     id: stripe_raw
     spi_id: spi_bus1
-    num_leds: 3
+    num_leds: 23
     data_rate: 1MHz
     internal: true
     gamma_correct: 1.0
     default_transition_length: 0s
     restore_mode: ALWAYS_OFF
+
+  # Lysstyrke-slidere i web-grensesnittet, én per partisjon
+  - platform: monochromatic
+    name: "vertikal 1"
+    id: vertikal1
+    output: vertikal1_output
+    gamma_correct: 2.8
+    default_transition_length: 0.5s
+    restore_mode: ALWAYS_OFF
+
+  - platform: monochromatic
+    name: "horisontal"
+    id: horisontal
+    output: horisontal_output
+    gamma_correct: 2.8
+    default_transition_length: 0.5s
+    restore_mode: ALWAYS_OFF
+
+  - platform: monochromatic
+    name: "vertikal 2"
+    id: vertikal2
+    output: vertikal2_output
+    gamma_correct: 2.8
+    default_transition_length: 0.5s
+    restore_mode: ALWAYS_OFF
+
+  # Partisjonene (skjult), med scan-effekt hver for seg
+  # vertikal 1: LED 1–9
+  - platform: partition
+    id: vertikal1_raw
+    internal: true
+    gamma_correct: 1.0
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF
+    segments:
+      - id: stripe_raw
+        from: 0
+        to: 8
+    effects:
+      - addressable_scan:
+          name: "Scan"
+          move_interval: 70ms
+          scan_width: 1
+
+  # horisontal: LED 10–14
+  - platform: partition
+    id: horisontal_raw
+    internal: true
+    gamma_correct: 1.0
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF
+    segments:
+      - id: stripe_raw
+        from: 9
+        to: 13
+    effects:
+      - addressable_scan:
+          name: "Scan"
+          move_interval: 70ms
+          scan_width: 1
+
+  # vertikal 2: LED 15–23
+  - platform: partition
+    id: vertikal2_raw
+    internal: true
+    gamma_correct: 1.0
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF
+    segments:
+      - id: stripe_raw
+        from: 14
+        to: 22
     effects:
       - addressable_scan:
           name: "Scan"
@@ -150,24 +226,57 @@ light:
           name: "Scan"
           move_interval: 70ms
           scan_width: 1
+      # Viser bare LED-ene som er slått på med bryterne
+      # "LED-stripe 2 LED 1/2/3". Lysstyrken følger "LED-stripe 2".
+      - addressable_lambda:
+          name: "Enkelt-LED"
+          update_interval: 50ms
+          lambda: |-
+            it[0] = id(stripe2_led1).state ? current_color : Color(0, 0, 0);
+            it[1] = id(stripe2_led2).state ? current_color : Color(0, 0, 0);
+            it[2] = id(stripe2_led3).state ? current_color : Color(0, 0, 0);
 
 
 button:
+  # Start scan på alle tre partisjonene samtidig
   - platform: template
     name: "Start"
     on_press:
-      # Slå på stripen med full lysstyrke hvis den er av
+      # vertikal1: slå på med full lysstyrke hvis av, og start scan
       - if:
           condition:
-            light.is_off: stripe
+            light.is_off: vertikal1
           then:
             - light.turn_on:
-                id: stripe
+                id: vertikal1
                 brightness: 100%
                 transition_length: 0s
-      # Start scan-effekten
       - light.turn_on:
-          id: stripe_raw
+          id: vertikal1_raw
+          effect: "Scan"
+      # horisontal: slå på med full lysstyrke hvis av, og start scan
+      - if:
+          condition:
+            light.is_off: horisontal
+          then:
+            - light.turn_on:
+                id: horisontal
+                brightness: 100%
+                transition_length: 0s
+      - light.turn_on:
+          id: horisontal_raw
+          effect: "Scan"
+      # vertikal2: slå på med full lysstyrke hvis av, og start scan
+      - if:
+          condition:
+            light.is_off: vertikal2
+          then:
+            - light.turn_on:
+                id: vertikal2
+                brightness: 100%
+                transition_length: 0s
+      - light.turn_on:
+          id: vertikal2_raw
           effect: "Scan"
 
   - platform: template
@@ -186,3 +295,117 @@ button:
       - light.turn_on:
           id: stripe2_raw
           effect: "Scan"
+
+# Av/på-brytere for scan på hver partisjon av LED-stripe 1.
+# På: slår på partisjonen (full lysstyrke hvis den var av) og starter scan.
+# Av: slår av partisjonen, som også stopper scan.
+switch:
+  - platform: template
+    name: "Start vertikal 1"
+    lambda: return id(vertikal1_raw).get_effect_name() == "Scan";
+    turn_on_action:
+      - if:
+          condition:
+            light.is_off: vertikal1
+          then:
+            - light.turn_on:
+                id: vertikal1
+                brightness: 100%
+                transition_length: 0s
+      - light.turn_on:
+          id: vertikal1_raw
+          effect: "Scan"
+    turn_off_action:
+      - light.turn_off: vertikal1
+
+  - platform: template
+    name: "Start horisontal"
+    lambda: return id(horisontal_raw).get_effect_name() == "Scan";
+    turn_on_action:
+      - if:
+          condition:
+            light.is_off: horisontal
+          then:
+            - light.turn_on:
+                id: horisontal
+                brightness: 100%
+                transition_length: 0s
+      - light.turn_on:
+          id: horisontal_raw
+          effect: "Scan"
+    turn_off_action:
+      - light.turn_off: horisontal
+
+  - platform: template
+    name: "Start vertikal 2"
+    lambda: return id(vertikal2_raw).get_effect_name() == "Scan";
+    turn_on_action:
+      - if:
+          condition:
+            light.is_off: vertikal2
+          then:
+            - light.turn_on:
+                id: vertikal2
+                brightness: 100%
+                transition_length: 0s
+      - light.turn_on:
+          id: vertikal2_raw
+          effect: "Scan"
+    turn_off_action:
+      - light.turn_off: vertikal2
+
+  # Av/på-brytere for hver av de tre LED-ene på LED-stripe 2
+  - platform: template
+    name: "LED-stripe 2 LED 1"
+    id: stripe2_led1
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    on_turn_on:
+      - script.execute: stripe2_oppdater
+    on_turn_off:
+      - script.execute: stripe2_oppdater
+
+  - platform: template
+    name: "LED-stripe 2 LED 2"
+    id: stripe2_led2
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    on_turn_on:
+      - script.execute: stripe2_oppdater
+    on_turn_off:
+      - script.execute: stripe2_oppdater
+
+  - platform: template
+    name: "LED-stripe 2 LED 3"
+    id: stripe2_led3
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    on_turn_on:
+      - script.execute: stripe2_oppdater
+    on_turn_off:
+      - script.execute: stripe2_oppdater
+
+# Oppdaterer LED-stripe 2 når en av LED-bryterne endres:
+# Er minst én LED på, slås stripen på (full lysstyrke hvis den var av)
+# og viser bare de valgte LED-ene. Er alle av, slås stripen av.
+script:
+  - id: stripe2_oppdater
+    mode: queued
+    then:
+      - if:
+          condition:
+            lambda: return id(stripe2_led1).state || id(stripe2_led2).state || id(stripe2_led3).state;
+          then:
+            - if:
+                condition:
+                  light.is_off: stripe2
+                then:
+                  - light.turn_on:
+                      id: stripe2
+                      brightness: 100%
+                      transition_length: 0s
+            - light.turn_on:
+                id: stripe2_raw
+                effect: "Enkelt-LED"
+          else:
+            - light.turn_off: stripe2
