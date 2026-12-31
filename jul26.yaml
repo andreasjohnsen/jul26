@@ -42,17 +42,6 @@ spi:
     mosi_pin: GPIO4       # D3
   
 output:
-  # LED 1: digital utgang (av/på)
-  - platform: gpio
-    id: led1_out
-    pin: GPIO1          # D0
-
-  # LED 2: PWM-utgang (dimbar)
-  - platform: ledc
-    id: led2_pwm
-    pin: GPIO2          # D1
-    frequency: 1000Hz
-
   # Utganger for de tre partisjonene på LED-stripe 1
   - platform: template
     id: vertikal1_output
@@ -124,20 +113,6 @@ output:
           call.perform();
 
 light:
-  - platform: binary
-    name: "LED 1"
-    id: led1
-    output: led1_out
-    restore_mode: ALWAYS_OFF
-
-  - platform: monochromatic
-    name: "LED 2 (dimbar)"
-    id: led2
-    output: led2_pwm
-    gamma_correct: 2.8
-    default_transition_length: 0.5s
-    restore_mode: ALWAYS_OFF
-
   # LED-stripe 1: 23 LED-er (9 + 5 + 9), delt i tre partisjoner.
   # Selve stripen er skjult fra web-grensesnittet.
   - platform: spi_led_strip
